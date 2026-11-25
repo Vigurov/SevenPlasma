@@ -2621,12 +2621,11 @@ int main(int argc, char **argv)
     if (!qEnvironmentVariableIsSet("QT_AUDIO_BACKEND")) {
         qputenv("QT_AUDIO_BACKEND", "pulseaudio");
     }
-    // name and icon of our stream in the volume mixer
-    qputenv("PULSE_PROP", "application.name='Windows Media Player' application.icon_name='seven-wmp' media.role='music'");
-    // Qt's PipeWire audio looks the default output up by name and misses Bluetooth ones (PipeWire names their node
-    // differently), so the sound went to the built-in speakers; the PulseAudio backend follows the default output
-    if (!qEnvironmentVariableIsSet("QT_AUDIO_BACKEND"))
-        qputenv("QT_AUDIO_BACKEND", "pulseaudio");
+    // name and icon of our stream in the volume mixer. NO media.role: WirePlumber restores the volume per role, so with
+    // media.role=music any other "music" app that was once turned down to 0 silenced us too (the stream showed 100 % /
+    // not muted, but Output/Audio:media.role:Music had volume 0 -> no sound at all). Without a role the volume is kept
+    // per application ("Windows Media Player"), like every other player.
+    qputenv("PULSE_PROP", "application.name='Windows Media Player' application.icon_name='seven-wmp'");
     QApplication app(argc, argv);
     Win7I18n::install(&app);
     app.setOrganizationName(QStringLiteral("win7"));
