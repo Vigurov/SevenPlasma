@@ -3336,7 +3336,7 @@ index 5f00426..9a6fec3 100644
      property bool firstTimePopup: false // To make sure the user icon is displayed properly.
      property bool firstTimeShadowSetup: false
  
-@@ -108,6 +154,7 @@ PlasmaCore.Dialog {
+@@ -108,16 +154,19 @@ PlasmaCore.Dialog {
  		popupPosition();
          if (!visible) {
              reset();
@@ -3344,7 +3344,38 @@ index 5f00426..9a6fec3 100644
  			firstTimePopup = false;
          } else {
              requestActivate();
-@@ -267,7 +314,7 @@ PlasmaCore.Dialog {
+ 			searchField.forceActiveFocus();
+ 			rootModel.refresh();
+ 			setFloatingAvatarPosition();
++			raiseAvatarTimer.restart();
+         }
+ 
+ 		resetRecents(); // Resets the recents model to prevent errors and crashes.
+     }
++    onActiveChanged: if (active && iconUser.visible) iconUser.raise()
+     onHeightChanged: {
+ 		popupPosition();
+ 		setFloatingAvatarPosition();
+@@ -255,6 +304,18 @@ PlasmaCore.Dialog {
+ 		 * The firstTimePopup is used to make sure that the dialog window has its correct position
+ 		 * values before it is made visible to the user.
+ 		 */
++		// The avatar is its own window above the menu. Activating the menu raises the menu, so when the avatar got
++		// mapped first (a busy system, e.g. a game hogging the CPU) it ended up hidden under it: lift it again
++		// whenever the menu is activated (root.onActiveChanged), and once more a bit later for activations that arrive late.
++		Timer {
++			id: raiseAvatarTimer
++			interval: 150
++			property int tries: 0
++			onTriggered: {
++				if (iconUser.visible) iconUser.raise();
++				if (++tries < 2) { interval = 600; start(); } else { tries = 0; interval = 150; }
++			}
++		}
+ 		Item {
+ 			PlasmaCore.Dialog {
+         		id: iconUser
+@@ -267,9 +328,11 @@ PlasmaCore.Dialog {
  				title: "aeroshell-floatingavatar"
  				backgroundHints: PlasmaCore.Types.NoBackground // To prevent the dialog background SVG from being rendered, we want a fully transparent window.
  
@@ -3352,8 +3383,12 @@ index 5f00426..9a6fec3 100644
 +				visible: root.visible && !searching && !root.jumpListShown && compositingEnabled && !root.isTouchingTopEdge() //Plasmoid.location != PlasmaCore.Types.TopEdge
  				opacity: firstTimePopup ? 1.0 : 0.0 // To prevent even more NP-hard unpredictable behavior
  
++				onVisibleChanged: if (visible) raise()
++
  				mainItem: FloatingIcon {
-@@ -352,56 +399,71 @@ PlasmaCore.Dialog {
+ 					id: compositingIcon
+ 					visible: firstTimePopup && compositingEnabled
+@@ -352,56 +415,71 @@ PlasmaCore.Dialog {
  			}
  		}
  
@@ -3468,7 +3503,7 @@ index 5f00426..9a6fec3 100644
  			}
  		}
  
-@@ -482,6 +544,44 @@ PlasmaCore.Dialog {
+@@ -482,6 +560,44 @@ PlasmaCore.Dialog {
              }
          }
  
@@ -3513,7 +3548,7 @@ index 5f00426..9a6fec3 100644
          ColumnLayout {
  			id: leftSidebar
  			anchors {
-@@ -698,7 +798,7 @@ PlasmaCore.Dialog {
+@@ -698,7 +814,7 @@ PlasmaCore.Dialog {
  				}
  				Text {
  					id: showingAllProgramsText
@@ -3522,7 +3557,7 @@ index 5f00426..9a6fec3 100644
  					font.pixelSize: 12
  					anchors.left: arrowDirection.right
  					anchors.leftMargin: Kirigami.Units.mediumSpacing
-@@ -729,6 +829,7 @@ PlasmaCore.Dialog {
+@@ -729,6 +845,7 @@ PlasmaCore.Dialog {
  			}
  			PlasmaExtras.ActionTextField {
  				id: searchField
@@ -3530,7 +3565,7 @@ index 5f00426..9a6fec3 100644
  
  				focus: true
  				Layout.topMargin: 15
-@@ -754,8 +855,9 @@ PlasmaCore.Dialog {
+@@ -754,8 +871,9 @@ PlasmaCore.Dialog {
  						anchors.leftMargin: Kirigami.Units.smallSpacing*2-1
  						anchors.bottomMargin: 2
  						font.italic: true
@@ -3541,7 +3576,7 @@ index 5f00426..9a6fec3 100644
  						verticalAlignment: Text.AlignVCenter
  						visible: !searching
  						style: Text.Outline
-@@ -977,6 +1079,7 @@ PlasmaCore.Dialog {
+@@ -977,6 +1095,7 @@ PlasmaCore.Dialog {
          Column {
              id: sidePanel
              z: searching ? 3 : 7
@@ -3549,7 +3584,7 @@ index 5f00426..9a6fec3 100644
              anchors{
                  left: leftSidebar.right
                  top: parent.top
-@@ -1048,6 +1151,7 @@ PlasmaCore.Dialog {
+@@ -1048,6 +1167,7 @@ PlasmaCore.Dialog {
  						itemIcon: sidePanelModels.firstCategory[index].itemIcon
  						description: sidePanelModels.firstCategory[index].description
  						executableString: sidePanelModels.firstCategory[index].executableString
@@ -3557,7 +3592,7 @@ index 5f00426..9a6fec3 100644
  						visible: typeof columnItems.sidePanelVisibility[sidePanelModels.firstCategory[index].name] !== "undefined"
  						executeProgram: sidePanelModels.firstCategory[index].executeProgram
  						onVisibleChanged: {
-@@ -1080,6 +1184,7 @@ PlasmaCore.Dialog {
+@@ -1080,6 +1200,7 @@ PlasmaCore.Dialog {
  						description: sidePanelModels.secondCategory[index].description
  						itemIcon: sidePanelModels.secondCategory[index].itemIcon
  						executableString: sidePanelModels.secondCategory[index].executableString
@@ -3565,7 +3600,7 @@ index 5f00426..9a6fec3 100644
  						visible: typeof columnItems.sidePanelVisibility[sidePanelModels.secondCategory[index].name] !== "undefined"
  						menuModel: sidePanelModels.secondCategory[index].menuModel
  						executeProgram: sidePanelModels.secondCategory[index].executeProgram
-@@ -1184,23 +1289,23 @@ PlasmaCore.Dialog {
+@@ -1184,23 +1305,23 @@ PlasmaCore.Dialog {
  						shutdownToolTip.showToolTip();
  					}
  				}
@@ -3605,7 +3640,7 @@ index 5f00426..9a6fec3 100644
  				}
  				onFocusChanged: {
  					if(focus) shutdownTimer.start();
-@@ -1213,10 +1318,10 @@ PlasmaCore.Dialog {
+@@ -1213,10 +1334,10 @@ PlasmaCore.Dialog {
  
  				Text {
  					id: shutDownText
@@ -3618,7 +3653,7 @@ index 5f00426..9a6fec3 100644
  					anchors.horizontalCenter: parent.horizontalCenter
  					anchors.verticalCenter: parent.verticalCenter
  					anchors.verticalCenterOffset: -1
-@@ -1259,9 +1364,8 @@ PlasmaCore.Dialog {
+@@ -1259,9 +1380,8 @@ PlasmaCore.Dialog {
  						shutdown.focus = false;
  					}
  					onClicked: {
@@ -3630,7 +3665,7 @@ index 5f00426..9a6fec3 100644
  						root.visible = false;
  					}
  				}
-@@ -1335,7 +1439,7 @@ PlasmaCore.Dialog {
+@@ -1335,7 +1455,7 @@ PlasmaCore.Dialog {
  					anchors.horizontalCenterOffset: -1
  					width: Kirigami.Units.iconSizes.smallMedium - Kirigami.Units.smallSpacing / 2
  					height: Kirigami.Units.iconSizes.smallMedium - Kirigami.Units.smallSpacing / 2 +1

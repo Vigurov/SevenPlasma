@@ -635,7 +635,7 @@ index d77e8d9..5ff3e57 100644
      property bool firstTimePopup: false // To make sure the user icon is displayed properly.
      property bool firstTimeShadowSetup: false
  
-@@ -107,6 +153,7 @@ PlasmaCore.Dialog {
+@@ -107,16 +153,19 @@ PlasmaCore.Dialog {
  		popupPosition();
          if (!visible) {
              reset();
@@ -643,7 +643,38 @@ index d77e8d9..5ff3e57 100644
  			firstTimePopup = false;
          } else {
              requestActivate();
-@@ -263,7 +310,7 @@ PlasmaCore.Dialog {
+ 			searchField.forceActiveFocus();
+ 			rootModel.refresh();
+ 			setFloatingAvatarPosition();
++			raiseAvatarTimer.restart();
+         }
+ 
+ 		resetRecents(); // Resets the recents model to prevent errors and crashes.
+     }
++    onActiveChanged: if (active && iconUser.visible) iconUser.raise()
+     onHeightChanged: {
+ 		popupPosition();
+ 		setFloatingAvatarPosition();
+@@ -251,6 +300,18 @@ PlasmaCore.Dialog {
+ 		 * The firstTimePopup is used to make sure that the dialog window has its correct position
+ 		 * values before it is made visible to the user.
+ 		 */
++		// The avatar is its own window above the menu. Activating the menu raises the menu, so when the avatar got
++		// mapped first (a busy system, e.g. a game hogging the CPU) it ended up hidden under it: lift it again
++		// whenever the menu is activated (root.onActiveChanged), and once more a bit later for activations that arrive late.
++		Timer {
++			id: raiseAvatarTimer
++			interval: 150
++			property int tries: 0
++			onTriggered: {
++				if (iconUser.visible) iconUser.raise();
++				if (++tries < 2) { interval = 600; start(); } else { tries = 0; interval = 150; }
++			}
++		}
+ 		Item {
+ 			PlasmaCore.Dialog {
+         		id: iconUser
+@@ -263,9 +324,11 @@ PlasmaCore.Dialog {
  				title: "aeroshell-floatingavatar"
  				backgroundHints: PlasmaCore.Types.NoBackground // To prevent the dialog background SVG from being rendered, we want a fully transparent window.
  
@@ -651,8 +682,12 @@ index d77e8d9..5ff3e57 100644
 +				visible: root.visible && !searching && !root.jumpListShown && compositingEnabled && !root.isTouchingTopEdge() //Plasmoid.location != PlasmaCore.Types.TopEdge
  				opacity: firstTimePopup ? 1.0 : 0.0 // To prevent even more NP-hard unpredictable behavior
  
++				onVisibleChanged: if (visible) raise()
++
  				mainItem: FloatingIcon {
-@@ -348,56 +395,71 @@ PlasmaCore.Dialog {
+ 					id: compositingIcon
+ 					visible: firstTimePopup && compositingEnabled
+@@ -348,56 +411,71 @@ PlasmaCore.Dialog {
  			}
  		}
  
@@ -767,7 +802,7 @@ index d77e8d9..5ff3e57 100644
  			}
  		}
  
-@@ -478,6 +540,44 @@ PlasmaCore.Dialog {
+@@ -478,6 +556,44 @@ PlasmaCore.Dialog {
              }
          }
  
@@ -812,7 +847,7 @@ index d77e8d9..5ff3e57 100644
          ColumnLayout {
  			id: leftSidebar
  			anchors {
-@@ -694,7 +794,7 @@ PlasmaCore.Dialog {
+@@ -694,7 +810,7 @@ PlasmaCore.Dialog {
  				}
  				Text {
  					id: showingAllProgramsText
@@ -821,7 +856,7 @@ index d77e8d9..5ff3e57 100644
  					font.pixelSize: 12
  					anchors.left: arrowDirection.right
  					anchors.leftMargin: Kirigami.Units.mediumSpacing
-@@ -725,6 +825,7 @@ PlasmaCore.Dialog {
+@@ -725,6 +841,7 @@ PlasmaCore.Dialog {
  			}
  			PlasmaExtras.ActionTextField {
  				id: searchField
@@ -829,7 +864,7 @@ index d77e8d9..5ff3e57 100644
  
  				focus: true
  				Layout.topMargin: 15
-@@ -750,8 +851,9 @@ PlasmaCore.Dialog {
+@@ -750,8 +867,9 @@ PlasmaCore.Dialog {
  						anchors.leftMargin: Kirigami.Units.smallSpacing*2-1
  						anchors.bottomMargin: 2
  						font.italic: true
@@ -840,7 +875,7 @@ index d77e8d9..5ff3e57 100644
  						verticalAlignment: Text.AlignVCenter
  						visible: !searching
  						style: Text.Outline
-@@ -973,6 +1075,7 @@ PlasmaCore.Dialog {
+@@ -973,6 +1091,7 @@ PlasmaCore.Dialog {
          Column {
              id: sidePanel
              z: searching ? 3 : 7
@@ -848,7 +883,7 @@ index d77e8d9..5ff3e57 100644
              anchors{
                  left: leftSidebar.right
                  top: parent.top
-@@ -1044,6 +1147,7 @@ PlasmaCore.Dialog {
+@@ -1044,6 +1163,7 @@ PlasmaCore.Dialog {
  						itemIcon: sidePanelModels.firstCategory[index].itemIcon
  						description: sidePanelModels.firstCategory[index].description
  						executableString: sidePanelModels.firstCategory[index].executableString
@@ -856,7 +891,7 @@ index d77e8d9..5ff3e57 100644
  						visible: typeof columnItems.sidePanelVisibility[sidePanelModels.firstCategory[index].name] !== "undefined"
  						executeProgram: sidePanelModels.firstCategory[index].executeProgram
  						onVisibleChanged: {
-@@ -1076,6 +1180,7 @@ PlasmaCore.Dialog {
+@@ -1076,6 +1196,7 @@ PlasmaCore.Dialog {
  						description: sidePanelModels.secondCategory[index].description
  						itemIcon: sidePanelModels.secondCategory[index].itemIcon
  						executableString: sidePanelModels.secondCategory[index].executableString
@@ -864,7 +899,7 @@ index d77e8d9..5ff3e57 100644
  						visible: typeof columnItems.sidePanelVisibility[sidePanelModels.secondCategory[index].name] !== "undefined"
  						menuModel: sidePanelModels.secondCategory[index].menuModel
  						executeProgram: sidePanelModels.secondCategory[index].executeProgram
-@@ -1180,23 +1285,23 @@ PlasmaCore.Dialog {
+@@ -1180,23 +1301,23 @@ PlasmaCore.Dialog {
  						shutdownToolTip.showToolTip();
  					}
  				}
@@ -904,7 +939,7 @@ index d77e8d9..5ff3e57 100644
  				}
  				onFocusChanged: {
  					if(focus) shutdownTimer.start();
-@@ -1209,10 +1314,10 @@ PlasmaCore.Dialog {
+@@ -1209,10 +1330,10 @@ PlasmaCore.Dialog {
  
  				Text {
  					id: shutDownText
@@ -917,7 +952,7 @@ index d77e8d9..5ff3e57 100644
  					anchors.horizontalCenter: parent.horizontalCenter
  					anchors.verticalCenter: parent.verticalCenter
  					anchors.verticalCenterOffset: -1
-@@ -1255,9 +1360,8 @@ PlasmaCore.Dialog {
+@@ -1255,9 +1376,8 @@ PlasmaCore.Dialog {
  						shutdown.focus = false;
  					}
  					onClicked: {
@@ -929,7 +964,7 @@ index d77e8d9..5ff3e57 100644
  						root.visible = false;
  					}
  				}
-@@ -1331,7 +1435,7 @@ PlasmaCore.Dialog {
+@@ -1331,7 +1451,7 @@ PlasmaCore.Dialog {
  					anchors.horizontalCenterOffset: -1
  					width: Kirigami.Units.iconSizes.smallMedium - Kirigami.Units.smallSpacing / 2
  					height: Kirigami.Units.iconSizes.smallMedium - Kirigami.Units.smallSpacing / 2 +1
@@ -1898,10 +1933,10 @@ index 0344bd4..9cd92de
 diff --git a/plasma/plasmoids/io.gitgud.wackyideas.battery/metadata.json b/plasma/plasmoids/io.gitgud.wackyideas.battery/metadata.json
 old mode 100755
 new mode 100644
-diff --git a/a/plasma/plasmoids/io.gitgud.wackyideas.desktopcontainment/contents/config/main.xml b/b/plasma/plasmoids/io.gitgud.wackyideas.desktopcontainment/contents/config/main.xml
+diff --git a/plasma/plasmoids/io.gitgud.wackyideas.desktopcontainment/contents/config/main.xml b/plasma/plasmoids/io.gitgud.wackyideas.desktopcontainment/contents/config/main.xml
 index caddb41..c497168 100644
---- a/a/plasma/plasmoids/io.gitgud.wackyideas.desktopcontainment/contents/config/main.xml
-+++ b/b/plasma/plasmoids/io.gitgud.wackyideas.desktopcontainment/contents/config/main.xml
+--- a/plasma/plasmoids/io.gitgud.wackyideas.desktopcontainment/contents/config/main.xml
++++ b/plasma/plasmoids/io.gitgud.wackyideas.desktopcontainment/contents/config/main.xml
 @@ -80,7 +80,8 @@
      </entry>
      <entry name="selectionMarkers" type="Bool">
