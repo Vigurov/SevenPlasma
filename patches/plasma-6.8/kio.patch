@@ -346,7 +346,7 @@ index 0000000..d213992
 +msgid "Name"
 +msgstr "Ім'я"
 diff --git a/src/core/copyjob.cpp b/src/core/copyjob.cpp
-index 1a11989..f5f3798 100644
+index 1a11989..f76d5e7 100644
 --- a/src/core/copyjob.cpp
 +++ b/src/core/copyjob.cpp
 @@ -45,6 +45,7 @@
@@ -403,7 +403,29 @@ index 1a11989..f5f3798 100644
  // this will update the report dialog with 5 Hz, I think this is fast enough, aleXXX
  static constexpr std::chrono::milliseconds s_defaultReportTimeout = std::chrono::milliseconds(200);
  #ifdef BUILD_TESTING
-@@ -466,6 +506,21 @@ public:
+@@ -280,6 +320,21 @@ public:
+     {
+     }
+ 
++    // moves done so far whose KDirNotify signals are held back (see win7QueueMoveNotify)
++    struct PendingMove {
++        QUrl src;
++        QUrl dst;
++        bool renamed;
++    };
++    QList<PendingMove> m_pendingMoves;
++    QTimer *m_moveNotifyTimer = nullptr;
++    void queueMoveNotify(const QUrl &src, const QUrl &dst, bool renamed);
++    void flushMoveNotify();
++    static void queueMoveNotify(CopyJob *job, const QUrl &src, const QUrl &dst, bool renamed)
++    {
++        job->d_func()->queueMoveNotify(src, dst, renamed);
++    }
++
+     // This is the dest URL that was initially given to CopyJob
+     // It is copied into m_dest, which can be changed for a given src URL
+     // (when using the RENAME dialog in slotResult),
+@@ -466,6 +521,21 @@ public:
              job->d_func()->m_bOverwriteAllDirs = true;
              job->d_func()->m_bOverwriteAllFiles = true;
          }
@@ -425,7 +447,66 @@ index 1a11989..f5f3798 100644
          return job;
      }
  };
-@@ -1341,7 +1396,7 @@ void CopyJobPrivate::slotResultCreatingDirs(KJob *job)
+@@ -483,6 +553,58 @@ CopyJob::CopyJob(CopyJobPrivate &dd)
+ 
+ CopyJob::~CopyJob()
+ {
++    // killed jobs never reach emitResult()
++    d_func()->flushMoveNotify();
++}
++
++void CopyJobPrivate::queueMoveNotify(const QUrl &src, const QUrl &dst, bool renamed)
++{
++    Q_Q(CopyJob);
++    m_pendingMoves.append({src, dst, renamed});
++    // a long job still updates the views, in batches at most a second apart (like Explorer)
++    if (!m_moveNotifyTimer) {
++        m_moveNotifyTimer = new QTimer(q);
++        m_moveNotifyTimer->setSingleShot(true);
++        m_moveNotifyTimer->setInterval(1000);
++        q->connect(m_moveNotifyTimer, &QTimer::timeout, q, [this]() {
++            flushMoveNotify();
++        });
++    }
++    if (!m_moveNotifyTimer->isActive()) {
++        m_moveNotifyTimer->start();
++    }
++}
++
++void CopyJobPrivate::flushMoveNotify()
++{
++    if (m_moveNotifyTimer) {
++        m_moveNotifyTimer->stop();
++    }
++    const QList<PendingMove> moves = std::exchange(m_pendingMoves, {});
++#ifdef WITH_QTDBUS
++    for (const PendingMove &m : moves) {
++        if (m.renamed) {
++            org::kde::KDirNotify::emitFileRenamed(m.src, m.dst);
++        }
++        org::kde::KDirNotify::emitFileMoved(m.src, m.dst);
++    }
++#else
++    Q_UNUSED(moves);
++#endif
++}
++
++bool KIO::win7QueueMoveNotify(QObject *job, const QUrl &src, const QUrl &dst, bool renamed)
++{
++    for (QObject *o = job ? job->parent() : nullptr; o; o = o->parent()) {
++        if (auto *copyJob = qobject_cast<CopyJob *>(o)) {
++            if (copyJob->operationMode() != CopyJob::Move) {
++                return false;
++            }
++            CopyJobPrivate::queueMoveNotify(copyJob, src, dst, renamed);
++            return true;
++        }
++    }
++    return false;
+ }
+ 
+ QList<QUrl> CopyJob::srcUrls() const
+@@ -1341,7 +1463,7 @@ void CopyJobPrivate::slotResultCreatingDirs(KJob *job)
                  } else {
                      if (m_bAutoRenameDirs) {
                          const QUrl destDirectory = (*it).uDest.adjusted(QUrl::RemoveFilename | QUrl::StripTrailingSlash);
@@ -434,7 +515,7 @@ index 1a11989..f5f3798 100644
                          QUrl newUrl(destDirectory);
                          newUrl.setPath(Utils::concatPaths(newUrl.path(), newName));
                          renameDirectory(it, newUrl);
-@@ -1653,7 +1708,7 @@ void CopyJobPrivate::slotResultCopyingFiles(KJob *job)
+@@ -1653,7 +1775,7 @@ void CopyJobPrivate::slotResultCopyingFiles(KJob *job)
                  || m_conflictError == ERR_IDENTICAL_FILES) {
                  if (m_bAutoRenameFiles) {
                      QUrl destDirectory = (*it).uDest.adjusted(QUrl::RemoveFilename | QUrl::StripTrailingSlash);
@@ -443,7 +524,26 @@ index 1a11989..f5f3798 100644
                      QUrl newDest(destDirectory);
                      newDest.setPath(Utils::concatPaths(newDest.path(), newName));
                      Q_EMIT q->renamed(q, (*it).uDest, newDest); // for e.g. kpropsdlg
-@@ -2472,7 +2527,7 @@ void CopyJobPrivate::slotResultRenaming(KJob *job)
+@@ -1720,9 +1842,7 @@ void CopyJobPrivate::slotResultCopyingFiles(KJob *job)
+             // required for the undo feature
+             Q_EMIT q->copyingDone(q, (*it).uSource, finalUrl, (*it).mtime, false, false);
+             if (m_mode == CopyJob::Move) {
+-#ifdef WITH_QTDBUS
+-                org::kde::KDirNotify::emitFileMoved((*it).uSource, finalUrl);
+-#endif
++                queueMoveNotify((*it).uSource, finalUrl, false);
+             }
+             m_successSrcList.append((*it).uSource);
+             if (m_freeSpace != KIO::invalidFilesize && (*it).size != KIO::invalidFilesize) {
+@@ -2299,6 +2419,7 @@ void CopyJobPrivate::setNextDirAttribute()
+ void CopyJob::emitResult()
+ {
+     Q_D(CopyJob);
++    d->flushMoveNotify();
+     // Before we go, tell the world about the changes that were made.
+     // Even if some error made us abort midway, we might still have done
+     // part of the job so we better update the views! (#118583)
+@@ -2472,7 +2593,7 @@ void CopyJobPrivate::slotResultRenaming(KJob *job)
                  ; // nothing to do, stat+copy+del will overwrite
              } else if ((isDir && m_bAutoRenameDirs) || (!isDir && m_bAutoRenameFiles)) {
                  QUrl destDirectory = m_currentDestURL.adjusted(QUrl::RemoveFilename | QUrl::StripTrailingSlash); // m_currendDestURL includes filename
@@ -452,6 +552,50 @@ index 1a11989..f5f3798 100644
  
                  m_dest = destDirectory;
                  m_dest.setPath(Utils::concatPaths(m_dest.path(), newName));
+diff --git a/src/core/job_p.h b/src/core/job_p.h
+index 6bf1001..dc611cc 100644
+--- a/src/core/job_p.h
++++ b/src/core/job_p.h
+@@ -36,6 +36,10 @@
+ 
+ namespace KIO
+ {
++// Windows 7 look: a move job (e.g. several files dropped on the Recycle Bin) tells the views about all of its
++// moves together, so the icons vanish at once instead of one by one. Queues the notification in the CopyJob
++// above `job` (if any); returns false when there is none and the caller should emit it itself.
++bool win7QueueMoveNotify(QObject *job, const QUrl &src, const QUrl &dst, bool renamed);
+ 
+ static constexpr filesize_t invalidFilesize = static_cast<KIO::filesize_t>(-1);
+ 
+diff --git a/src/core/simplejob.cpp b/src/core/simplejob.cpp
+index e580f78..288135a 100644
+--- a/src/core/simplejob.cpp
++++ b/src/core/simplejob.cpp
+@@ -205,17 +205,16 @@ void SimpleJob::slotFinished()
+                 QUrl dst;
+                 QDataStream str(payloadBytes(d->m_packedArgs));
+                 str >> src >> dst;
+-                if (src.adjusted(QUrl::RemoveFilename) == dst.adjusted(QUrl::RemoveFilename) // For the user, moving isn't
+-                                                                                             // renaming. Only renaming is.
+-                ) {
++                const bool renamed = src.adjusted(QUrl::RemoveFilename) == dst.adjusted(QUrl::RemoveFilename); // For the user, moving isn't
++                                                                                                                 // renaming. Only renaming is.
++                if (!win7QueueMoveNotify(this, src, dst, renamed)) {
+ #ifdef WITH_QTDBUS
+-                    org::kde::KDirNotify::emitFileRenamed(src, dst);
++                    if (renamed) {
++                        org::kde::KDirNotify::emitFileRenamed(src, dst);
++                    }
++                    org::kde::KDirNotify::emitFileMoved(src, dst);
+ #endif
+                 }
+-
+-#ifdef WITH_QTDBUS
+-                org::kde::KDirNotify::emitFileMoved(src, dst);
+-#endif
+                 if (d->m_uiDelegateExtension) {
+                     d->m_uiDelegateExtension->updateUrlInClipboard(src, dst);
+                 }
 diff --git a/src/core/kfileitem.cpp b/src/core/kfileitem.cpp
 index 69d74d8..a04b4ef 100644
 --- a/src/core/kfileitem.cpp
@@ -5235,7 +5379,7 @@ index 0c7bf6f..393a8a0 100644
          kuiserverV2Tracker->unregisterJob(job);
 diff --git a/src/widgets/win7copydialog_p.h b/src/widgets/win7copydialog_p.h
 new file mode 100644
-index 0000000..d522e01
+index 0000000..295a43b
 --- /dev/null
 +++ b/src/widgets/win7copydialog_p.h
 @@ -0,0 +1,637 @@
