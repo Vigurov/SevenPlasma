@@ -2410,7 +2410,7 @@ index 0994cf2..fb4709c 100644
          //leftPadding: 10
  
 diff --git a/plasma/plasmoids/io.gitgud.wackyideas.networkmanagement/contents/ui/PopupDialog.qml b/plasma/plasmoids/io.gitgud.wackyideas.networkmanagement/contents/ui/PopupDialog.qml
-index 606fdc5..d4baa37 100644
+index 606fdc5..44fff7a 100644
 --- a/plasma/plasmoids/io.gitgud.wackyideas.networkmanagement/contents/ui/PopupDialog.qml
 +++ b/plasma/plasmoids/io.gitgud.wackyideas.networkmanagement/contents/ui/PopupDialog.qml
 @@ -19,6 +19,8 @@ PlasmaExtras.Representation {
@@ -2449,6 +2449,14 @@ index 606fdc5..d4baa37 100644
          visible: stack.depth > 1
          onClicked: {
              stack.pop()
+@@ -136,6 +140,7 @@ PlasmaExtras.Representation {
+     Connections {
+         target: mainWindow
+         function onExpandedChanged(expanded) {
++            toolbar.searchTextField.text = ""; // no search in the Windows 7 flyout: never keep an old filter
+             if (expanded) {
+                 handler.requestScan();
+                 if (!full.connectionModel) {
 diff --git a/plasma/plasmoids/io.gitgud.wackyideas.networkmanagement/contents/ui/main.qml b/plasma/plasmoids/io.gitgud.wackyideas.networkmanagement/contents/ui/main.qml
 index 8d7711e..bc86c6e 100644
 --- a/plasma/plasmoids/io.gitgud.wackyideas.networkmanagement/contents/ui/main.qml
@@ -5103,3 +5111,18 @@ index ea236cd..91aadbc 100644
 diff --git a/plasma/plasmoids/io.gitgud.wackyideas.win7showdesktop/contents/ui/svgs/showdesktop.svg b/plasma/plasmoids/io.gitgud.wackyideas.win7showdesktop/contents/ui/svgs/showdesktop.svg
 old mode 100755
 new mode 100644
+diff --git a/plasma/plasmoids/io.gitgud.wackyideas.networkmanagement/contents/ui/Toolbar.qml b/plasma/plasmoids/io.gitgud.wackyideas.networkmanagement/contents/ui/Toolbar.qml
+index 9da58e9..05d197f 100644
+--- a/plasma/plasmoids/io.gitgud.wackyideas.networkmanagement/contents/ui/Toolbar.qml
++++ b/plasma/plasmoids/io.gitgud.wackyideas.networkmanagement/contents/ui/Toolbar.qml
+@@ -183,7 +183,9 @@ ColumnLayout {
+ 
+ 
+         visible: true //text.length > 0
+-        enabled: toolbar.hasConnections || text.length > 0
++        // Windows 7 has no search in this flyout and the toolbar is hidden: typed keys must not end up here as an
++        // invisible filter that hides every network ("Nothing found", "Not connected")
++        enabled: false
+         rightPadding: Kirigami.Units.iconSizes.small + Kirigami.Units.largeSpacing
+         background:	KSvg.FrameSvgItem {
+             anchors.fill: parent
