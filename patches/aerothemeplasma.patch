@@ -1114,9 +1114,9 @@ index 5810c8d..cb69358 100644
          wrapMode: root.useListViewMode ? TextEdit.NoWrap : TextEdit.Wrap
  
          textMargin: 0
-+        topPadding: root.useListViewMode ? undefined : 1
-+        bottomPadding: root.useListViewMode ? undefined : 1
-+        leftPadding: root.useListViewMode ? undefined : 2
++        topPadding: root.useListViewMode ? undefined : 2 // Windows 7: 1 px of white above/below the selection, ~5 px at the sides (+ the 1 px frame)
++        bottomPadding: root.useListViewMode ? undefined : 2
++        leftPadding: root.useListViewMode ? undefined : 6
 +
 +        // the name wrapped the way the box will show it (for the box size)
 +        Text {
@@ -1132,7 +1132,7 @@ index 5810c8d..cb69358 100644
          horizontalAlignment: root.useListViewMode ? TextEdit.AlignLeft : TextEdit.AlignHCenter
  
 -        rightPadding: root.PlasmaComponents.ScrollBar.vertical.visible ? root.PlasmaComponents.ScrollBar.vertical.width : Kirigami.Units.smallSpacing
-+        rightPadding: root.useListViewMode ? (root.PlasmaComponents.ScrollBar.vertical.visible ? root.PlasmaComponents.ScrollBar.vertical.width : Kirigami.Units.smallSpacing) : 2
++        rightPadding: root.useListViewMode ? (root.PlasmaComponents.ScrollBar.vertical.visible ? root.PlasmaComponents.ScrollBar.vertical.width : Kirigami.Units.smallSpacing) : 6
  
          property Item targetItem: null
  
@@ -1203,7 +1203,7 @@ index 5810c8d..cb69358 100644
 +                // Windows 7: a white box that just fits the (wrapped) name, centred under the icon
 +                root.PlasmaComponents.ScrollBar.vertical.policy = Qt.ScrollBarAlwaysOff;
 +                // Windows 7 wraps the name at about the width of the icon cell (75 px at 96 dpi)
-+                measure.width = Math.max(78, gridView.cellWidth) - editor.leftPadding - editor.rightPadding;
++                measure.width = Math.max(78, gridView.cellWidth) - 4; // wrap width as before the wider white margins
 +                root.width = Math.ceil(measure.contentWidth) + editor.leftPadding + editor.rightPadding + 2;
 +                root.height = Math.ceil(measure.contentHeight) + editor.topPadding + editor.bottomPadding;
 +                root.contentItem.contentY = 0;
