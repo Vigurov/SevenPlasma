@@ -127,12 +127,14 @@ inline void reloadPowerDevil()
                              QStringLiteral("org.kde.Solid.PowerManagement.reparseConfiguration")});
 }
 
-/** Make a plan active: power profile + its timeouts, plugged in and on battery */
+/** Make a plan active: power profile + its timeouts, plugged in and on battery.
+ *  LowBattery too: Windows 7 keeps the plan at any charge level, while PowerDevil's own
+ *  low-battery defaults sleep after a few idle minutes (a closed lid set to "Do nothing" fell asleep at 10%) */
 inline void applyPlan(const Plan &p)
 {
     const auto [displayMin, sleepMin] = planTimeouts(p);
     KConfig cfg(QStringLiteral("powerdevilrc"));
-    for (const char *source : {"AC", "Battery"}) {
+    for (const char *source : {"AC", "Battery", "LowBattery"}) {
         KConfigGroup g = cfg.group(QLatin1String(source));
         g.group(QStringLiteral("Performance")).writeEntry("PowerProfile", p.id);
         KConfigGroup d = g.group(QStringLiteral("Display"));
