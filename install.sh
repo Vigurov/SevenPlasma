@@ -611,6 +611,16 @@ boot_splash_arch() {
 step "$(L "Завантаження, вхід і завершення роботи" "Boot, logon and shutdown")"
 B=$REPO/apps/seven-common/boot
 run sudo install -D -m 755 "$B/seven-nopass-users" /usr/local/libexec/seven-nopass-users
+# the logon screen runs as the sddm user and does not see ~/.local/share/fonts: without a system copy it
+# draws in a fallback font (other letters, bigger password dots than the lock screen)
+LOGON_FONTS=()
+for f in "$L/share/fonts/Windows 7"/segoeui*.ttf "$L/share/fonts/Windows 7"/segui*.ttf "$L/share/fonts/Selawik"/*.ttf; do
+    [ -f "$f" ] && LOGON_FONTS+=("$f")
+done
+if [ ${#LOGON_FONTS[@]} -gt 0 ]; then
+    run sudo install -D -m 644 -t /usr/local/share/fonts/sevenplasma "${LOGON_FONTS[@]}"
+    run sudo fc-cache -f /usr/local/share/fonts/sevenplasma
+fi
 if [ $WAYLAND = 0 ]; then
     # X11: the logon screen's X setup, the shutdown picture kept on X
     run sudo install -D -m 755 "$B/seven-sddm-xsetup" /usr/local/libexec/seven-sddm-xsetup
