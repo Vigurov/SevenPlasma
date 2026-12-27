@@ -624,7 +624,7 @@ index 9e34656..46ad70e 100644
                  id: actions
  
 diff --git a/plasma/plasmoids/src/desktopcontainment/src/package/contents/ui/FolderView.qml b/plasma/plasmoids/src/desktopcontainment/src/package/contents/ui/FolderView.qml
-index 9159ced..14ca469 100644
+index 9159ced..8710710 100644
 --- a/plasma/plasmoids/src/desktopcontainment/src/package/contents/ui/FolderView.qml
 +++ b/plasma/plasmoids/src/desktopcontainment/src/package/contents/ui/FolderView.qml
 @@ -41,6 +41,7 @@ FocusScope {
@@ -1003,7 +1003,7 @@ index 9159ced..14ca469 100644
                  if (moves.length) {
                      // Update also the currentIndex, otherwise it
                      // is not set properly.
-@@ -1309,9 +1505,19 @@ FocusScope {
+@@ -1309,9 +1505,42 @@ FocusScope {
  
              folderModel: dir
  
@@ -1020,10 +1020,33 @@ index 9159ced..14ca469 100644
 +                positioner.loadAndApplyPositionsConfig();
 +            }
 +
++        }
++
++        // Windows 7: no icon hides under the taskbar. Items in rows below the visible ones (e.g. placed while
++        // a game had changed the resolution) move to the first free visible places; waits until the grid has
++        // settled so a resolution change in progress is not taken for a smaller screen.
++        Timer {
++            id: pullIntoViewTimer
++            interval: 1500
++            onTriggered: {
++                if (!positioner.enabled || gridView.cellWidth <= 0 || gridView.cellHeight <= 0) {
++                    return;
++                }
++                positioner.pullIntoView(Math.floor((gridView.flow === GridView.FlowLeftToRight)
++                    ? (gridView.height / gridView.cellHeight)
++                    : (gridView.width / gridView.cellWidth)));
++            }
++        }
++        Connections {
++            target: gridView
++            function onCountChanged() { pullIntoViewTimer.restart(); }
++            function onWidthChanged() { pullIntoViewTimer.restart(); }
++            function onHeightChanged() { pullIntoViewTimer.restart(); }
++            function onCellHeightChanged() { pullIntoViewTimer.restart(); }
          }
  
          Folder.ItemViewAdapter {
-@@ -1336,9 +1542,27 @@ FocusScope {
+@@ -1336,9 +1565,27 @@ FocusScope {
  
                  visible: false
  
@@ -1052,7 +1075,7 @@ index 9159ced..14ca469 100644
                          targetItem = null;
                          gridView.forceActiveFocus();
                      }
-@@ -1356,6 +1580,25 @@ FocusScope {
+@@ -1356,6 +1603,25 @@ FocusScope {
  
          Component.onCompleted: {
              dir.requestRename.connect(rename);
@@ -1856,7 +1879,7 @@ index fd020e1..22e9ce1 100644
  
  class DragTracker : public QObject
 diff --git a/plasma/plasmoids/src/desktopcontainment/src/plugins/folder/positioner.cpp b/plasma/plasmoids/src/desktopcontainment/src/plugins/folder/positioner.cpp
-index 583e474..d89f58d 100644
+index 583e474..7f56cc2 100644
 --- a/plasma/plasmoids/src/desktopcontainment/src/plugins/folder/positioner.cpp
 +++ b/plasma/plasmoids/src/desktopcontainment/src/plugins/folder/positioner.cpp
 @@ -572,6 +572,8 @@ void Positioner::sourceStatusChanged()
@@ -1868,7 +1891,7 @@ index 583e474..d89f58d 100644
          }
      }
  
-@@ -774,6 +776,60 @@ void Positioner::sourceRowsInserted(const QModelIndex &parent, int first, int la
+@@ -774,6 +776,92 @@ void Positioner::sourceRowsInserted(const QModelIndex &parent, int first, int la
          if (m_deferRestoreChangedPositions) {
              maybeRestoreAndApplyChangedPositions(false);
          }
@@ -1882,6 +1905,38 @@ index 583e474..d89f58d 100644
 +    m_reservedName = fileName;
 +    m_reservedIndex = index;
 +    applyReservedPlace(); // in case it is already there
++}
++
++void Positioner::pullIntoView(int visibleStripes)
++{
++    // An item can end up in a row below the visible area (e.g. placed while the screen had another
++    // resolution); the desktop then scrolls and the icon hides under the taskbar. Move such items to
++    // the first free visible places, as Windows 7 does. Nothing moves when no visible place is free.
++    if (!m_enabled || m_deferApplyPositions || !screenInUse() || m_perStripe <= 0 || visibleStripes <= 0 || m_proxyToSource.isEmpty()
++        || m_folderModel->status() == FolderModel::Listing) {
++        return;
++    }
++    const int visible = visibleStripes * m_perStripe;
++    QList<int> keys(m_proxyToSource.keys());
++    std::sort(keys.begin(), keys.end());
++    QVariantList moves;
++    int free = 0;
++    for (const int from : std::as_const(keys)) {
++        if (from < visible) {
++            continue;
++        }
++        while (free < visible && m_proxyToSource.contains(free)) {
++            ++free;
++        }
++        if (free >= visible) {
++            break;
++        }
++        moves << from << free;
++        ++free;
++    }
++    if (!moves.isEmpty()) {
++        move(moves, true);
++    }
 +}
 +
 +void Positioner::applyReservedPlace()
@@ -1929,7 +1984,7 @@ index 583e474..d89f58d 100644
      }
  }
  
-@@ -1276,8 +1332,16 @@ void Positioner::onItemAboutToRename(const QString &filename)
+@@ -1276,8 +1364,16 @@ void Positioner::onItemAboutToRename(const QString &filename)
      }
  }
  
@@ -1946,7 +2001,7 @@ index 583e474..d89f58d 100644
      updatePositionsList();
      // "m_toRename" has 3 items: filename, row, stripe-pos
      if (m_toRename.has_value() && m_toRename->first == filename && filename != newFilename) {
-@@ -1319,6 +1383,7 @@ void Positioner::connectSignals(FolderModel *model)
+@@ -1319,6 +1415,7 @@ void Positioner::connectSignals(FolderModel *model)
      connect(m_folderModel, &FolderModel::statusChanged, this, &Positioner::sourceStatusChanged, Qt::UniqueConnection);
      connect(m_folderModel, &FolderModel::itemAboutToRename, this, &Positioner::onItemAboutToRename, Qt::UniqueConnection);
      connect(m_folderModel, &FolderModel::itemRenamed, this, &Positioner::onItemRenamed, Qt::UniqueConnection);
@@ -1954,7 +2009,7 @@ index 583e474..d89f58d 100644
      connect(m_folderModel, &FolderModel::listingCompleted, this, &Positioner::onListingCompleted, Qt::UniqueConnection);
  }
  
-@@ -1337,6 +1402,7 @@ void Positioner::disconnectSignals(FolderModel *model)
+@@ -1337,6 +1434,7 @@ void Positioner::disconnectSignals(FolderModel *model)
      disconnect(m_folderModel, &FolderModel::statusChanged, this, &Positioner::sourceStatusChanged);
      disconnect(m_folderModel, &FolderModel::itemAboutToRename, this, &Positioner::onItemAboutToRename);
      disconnect(m_folderModel, &FolderModel::itemRenamed, this, &Positioner::onItemRenamed);
@@ -1963,19 +2018,21 @@ index 583e474..d89f58d 100644
  }
  
 diff --git a/plasma/plasmoids/src/desktopcontainment/src/plugins/folder/positioner.h b/plasma/plasmoids/src/desktopcontainment/src/plugins/folder/positioner.h
-index 694a46e..67b0a6f 100644
+index 694a46e..80337c9 100644
 --- a/plasma/plasmoids/src/desktopcontainment/src/plugins/folder/positioner.h
 +++ b/plasma/plasmoids/src/desktopcontainment/src/plugins/folder/positioner.h
-@@ -67,6 +67,8 @@ public:
+@@ -67,6 +67,10 @@ public:
      Q_INVOKABLE void setRangeSelected(int anchor, int to);
  
      Q_INVOKABLE void reset();
 +    /** Windows 7: a new file made from the menu goes straight to the cell where the menu was opened */
 +    Q_INVOKABLE void reservePlace(const QString &fileName, int index);
++    // Windows 7 never leaves an icon under the taskbar: items in rows below the visible ones move up
++    Q_INVOKABLE void pullIntoView(int visibleStripes);
  
      /**
       * Loads the position configuration from a config file,
-@@ -143,6 +145,9 @@ private Q_SLOTS:
+@@ -143,6 +147,9 @@ private Q_SLOTS:
      void sourceLayoutChanged(const QList<QPersistentModelIndex> &parents, QAbstractItemModel::LayoutChangeHint hint);
      void onItemAboutToRename(const QString &filename);
      void onItemRenamed(const QString &filename, const QString &newFilename);
@@ -1985,7 +2042,7 @@ index 694a46e..67b0a6f 100644
      void onListingCompleted();
  
  private:
-@@ -191,6 +196,9 @@ private:
+@@ -191,6 +198,9 @@ private:
      Plasma::Applet *m_applet = nullptr;
  
      std::optional<QPair<QString, GridPosition>> m_toRename;

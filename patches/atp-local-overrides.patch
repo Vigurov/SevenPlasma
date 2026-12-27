@@ -523,7 +523,7 @@ index f440488..46ad70e 100644
  
                  states: [
 diff --git a/plasma/plasmoids/io.gitgud.wackyideas.desktopcontainment/contents/ui/FolderView.qml b/plasma/plasmoids/io.gitgud.wackyideas.desktopcontainment/contents/ui/FolderView.qml
-index 549b973..14ca469 100644
+index 549b973..8710710 100644
 --- a/plasma/plasmoids/io.gitgud.wackyideas.desktopcontainment/contents/ui/FolderView.qml
 +++ b/plasma/plasmoids/io.gitgud.wackyideas.desktopcontainment/contents/ui/FolderView.qml
 @@ -65,6 +65,91 @@ FocusScope {
@@ -679,7 +679,37 @@ index 549b973..14ca469 100644
                      event.accepted = true;
  
                      if (event.key === Qt.Key_Control) {
-@@ -1436,9 +1542,27 @@ FocusScope {
+@@ -1414,6 +1520,29 @@ FocusScope {
+ 
+         }
+ 
++        // Windows 7: no icon hides under the taskbar. Items in rows below the visible ones (e.g. placed while
++        // a game had changed the resolution) move to the first free visible places; waits until the grid has
++        // settled so a resolution change in progress is not taken for a smaller screen.
++        Timer {
++            id: pullIntoViewTimer
++            interval: 1500
++            onTriggered: {
++                if (!positioner.enabled || gridView.cellWidth <= 0 || gridView.cellHeight <= 0) {
++                    return;
++                }
++                positioner.pullIntoView(Math.floor((gridView.flow === GridView.FlowLeftToRight)
++                    ? (gridView.height / gridView.cellHeight)
++                    : (gridView.width / gridView.cellWidth)));
++            }
++        }
++        Connections {
++            target: gridView
++            function onCountChanged() { pullIntoViewTimer.restart(); }
++            function onWidthChanged() { pullIntoViewTimer.restart(); }
++            function onHeightChanged() { pullIntoViewTimer.restart(); }
++            function onCellHeightChanged() { pullIntoViewTimer.restart(); }
++        }
++
+         Folder.ItemViewAdapter {
+             id: viewAdapter
+ 
+@@ -1436,9 +1565,27 @@ FocusScope {
  
                  visible: false
  
@@ -708,7 +738,7 @@ index 549b973..14ca469 100644
                          targetItem = null;
                          gridView.forceActiveFocus();
                      }
-@@ -1456,6 +1580,25 @@ FocusScope {
+@@ -1456,6 +1603,25 @@ FocusScope {
  
          Component.onCompleted: {
              dir.requestRename.connect(rename);
